@@ -1,0 +1,10 @@
+Backend Engineer
+
+We are looking for a Backend Engineer to design and maintain REST APIs.
+
+Requirements:
+- 5+ years of experience with Python
+- Experience designing and consuming RESTful APIs
+- Strong SQL skills
+- Familiarity with CI/CD pipelines and Linux
+- Nice to have: Kubernetes
