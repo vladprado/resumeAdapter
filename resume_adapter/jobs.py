@@ -47,5 +47,8 @@ def load_job(source: str) -> str:
         with urllib.request.urlopen(req, timeout=30) as resp:
             charset = resp.headers.get_content_charset() or "utf-8"
             return html_to_text(resp.read().decode(charset, "replace"))
+    if source.lower().endswith(".pdf"):
+        from .pdfio import read_pdf_text
+        return read_pdf_text(source)
     with open(source, encoding="utf-8") as f:
         return f.read()

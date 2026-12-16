@@ -46,7 +46,8 @@ JOB POSTING:
 {job}
 </job_posting>
 
-BASE RESUME:
+BASE RESUME (may be raw text extracted from a PDF, so line breaks, bullets and \
+headings can be flattened; rebuild a clean Markdown structure from it):
 <base_resume>
 {resume}
 </base_resume>
