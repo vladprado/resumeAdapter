@@ -35,7 +35,13 @@ when the posting uses the long form.
 5. Write the whole resume in the requested target language, translating \
 faithfully if the base resume is in another language. Keep proper nouns, \
 employer names, product names and technologies untranslated.
-6. Return ONLY a JSON object, with no prose and no code fences."""
+6. Proofread the final resume in the target language: spelling, grammar, \
+punctuation, capitalization and accents. For English use US spelling, past \
+tense for previous roles and present tense for the current one. For pt-BR use \
+Brazilian usage and the current orthographic agreement, with correct accents, \
+crase and agreement. Fix errors without changing meaning, names or technical \
+terms, and report each fix.
+7. Return ONLY a JSON object, with no prose and no code fences."""
 
 JSON_OUTPUT = """Return a JSON object with exactly these keys:
 - "adapted_title": string, the headline/position title used at the top of the resume
@@ -43,6 +49,7 @@ JSON_OUTPUT = """Return a JSON object with exactly these keys:
 - "matched_keywords": array of strings, posting keywords now present in the resume
 - "missing_keywords": array of strings, posting requirements the resume does not support
 - "changes": array of short strings summarizing what you changed and why
+- "grammar_fixes": array of short strings, each describing one spelling/grammar/punctuation fix you made (empty if none)
 """
 
 MANUAL_OUTPUT = """Reply in exactly this format, with nothing before or after:
@@ -50,7 +57,8 @@ MANUAL_OUTPUT = """Reply in exactly this format, with nothing before or after:
 1. The full adapted resume in Markdown, in the target language, inside ONE code \
 block that starts with ```markdown and ends with ```.
 2. Then, outside the code block, a short report with these lines: "Title:", \
-"Matched keywords:", "Missing keywords (not in the resume, not added):", "Changes:".
+"Matched keywords:", "Missing keywords (not in the resume, not added):", "Changes:", \
+"Grammar fixes:".
 """
 
 MANUAL_SYSTEM = SYSTEM_PROMPT.replace(
@@ -59,8 +67,8 @@ MANUAL_SYSTEM = SYSTEM_PROMPT.replace(
     "list it as a missing keyword \
 instead of adding it.",
 ).replace(
-    "6. Return ONLY a JSON object, with no prose and no code fences.",
-    "6. Follow the output format given in the request exactly.",
+    "7. Return ONLY a JSON object, with no prose and no code fences.",
+    "7. Follow the output format given in the request exactly.",
 )
 
 USER_TEMPLATE = """TARGET LANGUAGE: {language_name}

@@ -67,6 +67,29 @@ You can still pass a single file with `-r my_resume.pdf` to use it for every lan
 
 The prompt tells the assistant never to invent experience, and the reply also lists which keywords your resume is missing. Always read the result before sending it.
 
+## Grammar check (English and Brazilian Portuguese)
+
+Grammar is handled in three layers, from always-on to opt-in:
+
+1. **Built into the AI step (always on, free mode included).** The prompt tells the assistant to proofread the result in the target language: US spelling and consistent tenses for English; Brazilian usage, accents, crase, agreement and the current orthographic agreement for pt-BR. In automatic mode the report lists every fix under "Grammar fixes made by the model"; in free mode the reply has a "Grammar fixes:" section.
+2. **Offline checks (no network, no cost).** Catches repeated words ("the the", "de de"), double spaces, spaces before or missing after punctuation, and unbalanced brackets or quotes.
+3. **LanguageTool (optional, free).** A real grammar and spelling checker for `en-US` and `pt-BR`. It uses the free public API at languagetool.org, so it **sends your resume text to that service**. It only runs when you pass `--online-grammar`. If the service is unreachable or rate limited, you still get the offline results.
+
+```bash
+# Check any existing resume (language comes from -l, or from the file name)
+python -m resume_adapter --check resumes/resume_en.pdf
+python -m resume_adapter --check resumes/resume_pt-BR.pdf --online-grammar
+
+# Check the generated resumes as part of a normal run
+python -m resume_adapter -j job_posting.pdf --grammar
+python -m resume_adapter -j job_posting.pdf --online-grammar
+
+# Check a free-mode reply while rendering it (needs -l)
+python -m resume_adapter --render reply_en.txt -l en --grammar
+```
+
+The checkers only report; they never rewrite your text. Review each suggestion yourself, since names, technologies and job titles can look like errors to a spell checker.
+
 ## Usage
 
 ```bash
@@ -85,6 +108,9 @@ Options:
 | `-r, --resume` | One resume for all languages instead of the folder |
 | `--prompt-only` | Free mode, step 1: write prompts to paste into a chat assistant (no API key) |
 | `--render FILE` | Free mode, step 2: turn the assistant's reply into a PDF |
+| `--check FILE` | Grammar-check an existing resume and exit |
+| `--grammar` | Also grammar-check each generated resume (offline checks) |
+| `--online-grammar` | Same, plus LanguageTool (sends text to languagetool.org) |
 | `--init` | Create the resumes folder with templates and exit |
 | `-j, --job` | Job posting: file path (`.pdf`, `.txt`, `.md`), URL, or `-` for stdin |
 | `-l, --lang` | `en`, `pt-BR` or `both` (default `both`) |

@@ -8,9 +8,10 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .grammar import GrammarError, check_text, format_issues
 from .jobs import load_job
 from .llm import DEFAULT_MODEL, LLMError, call_claude, parse_json_object
-from .library import (DEFAULT_DIR, ENV_DIR, find_resumes, init_folder,
+from .library import (DEFAULT_DIR, ENV_DIR, _lang_of, find_resumes, init_folder,
                       is_untouched_template, load_resume, resumes_dir)
 from .pdfio import PDFError, write_pdf
 from .prompts import LANGUAGES, SYSTEM_PROMPT, build_manual_prompt, build_user_prompt
@@ -25,10 +26,20 @@ def adapt(job: str, resume: str, lang: str, forced_title: str | None = None,
     for key in ("adapted_title", "resume"):
         if not isinstance(result.get(key), str) or not result[key].strip():
             raise LLMError(f"Model response is missing '{key}'.")
-    for key in ("matched_keywords", "missing_keywords", "changes"):
+    for key in ("matched_keywords", "missing_keywords", "changes", "grammar_fixes"):
         if not isinstance(result.get(key), list):
             result[key] = []
     return result
+
+
+def grammar_report(text: str, lang: str, online: bool) -> str:
+    """Grammar report; if the online service fails, fall back to offline checks."""
+    try:
+        return format_issues(check_text(text, lang, online), lang, online)
+    except GrammarError as e:
+        print(f"Warning: online grammar check unavailable ({e}). "
+              "Showing offline checks only.", file=sys.stderr)
+        return format_issues(check_text(text, lang, False), lang, False)
 
 
 def extract_markdown(text: str) -> str:
@@ -52,6 +63,7 @@ def format_report(lang: str, result: dict) -> str:
         block("Matched keywords:", result["matched_keywords"]),
         block("Missing (not in your resume, NOT added):", result["missing_keywords"]),
         block("Changes:", result["changes"]),
+        block("Grammar fixes made by the model:", result["grammar_fixes"]),
     ])
 
 
@@ -75,6 +87,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--render", metavar="FILE",
                    help="FREE MODE, step 2: turn the assistant's reply (saved as a text/"
                         "Markdown file) into a clean ATS-friendly PDF")
+    p.add_argument("--check", metavar="FILE",
+                   help="Grammar-check an existing resume (.pdf, .md, .txt) and exit. "
+                        "Use -l en or -l pt-BR (or name the file resume_en / resume_pt-BR)")
+    p.add_argument("--grammar", action="store_true",
+                   help="Also run the grammar check on each generated resume (offline "
+                        "basic checks)")
+    p.add_argument("--online-grammar", action="store_true",
+                   help="Like --grammar, plus a full grammar/spelling check with the free "
+                        "LanguageTool API. Sends the resume text to languagetool.org")
     p.add_argument("--init", action="store_true",
                    help="Create the resumes folder with template files and exit")
     p.add_argument("--lang", "-l", choices=["en", "pt-BR", "both"], default="both",
@@ -125,6 +146,19 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
         print(f"Edit the files in '{folder}' with your real resumes "
               "(or replace them with PDFs named resume_en.pdf / resume_pt-BR.pdf).")
         return 0
+    if args.check:
+        src = Path(args.check)
+        lang = args.lang if args.lang != "both" else _lang_of(src.stem)
+        if lang not in ("en", "pt-BR"):
+            print("Error: say which language to check with -l en or -l pt-BR.", file=sys.stderr)
+            return 2
+        try:
+            text = load_resume(src)
+        except (OSError, PDFError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
+        print(grammar_report(text, lang, args.online_grammar))
+        return 0
     if args.render:
         src = Path(args.render)
         try:
@@ -137,6 +171,11 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
             print(f"Error: {e}", file=sys.stderr)
             return 2
         print(f"Wrote {pdf}")
+        if (args.grammar or args.online_grammar) and args.lang != "both":
+            print(grammar_report(md, args.lang, args.online_grammar))
+        elif args.grammar or args.online_grammar:
+            print("Grammar check skipped: add -l en or -l pt-BR to check a rendered reply.",
+                  file=sys.stderr)
         return 0
     if not args.job:
         parser.error("--job/-j is required (unless you use --init or --render)")
@@ -199,6 +238,8 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
             print(f"Error ({lang}): {e}", file=sys.stderr)
             return 1
         print(format_report(lang, result))
+        if args.grammar or args.online_grammar:
+            print(grammar_report(result["resume"], lang, args.online_grammar))
         print()
     return 0
 
