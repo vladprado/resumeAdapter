@@ -10,14 +10,17 @@ from pathlib import Path
 from . import __version__
 from .jobs import load_job
 from .llm import DEFAULT_MODEL, LLMError, call_claude, parse_json_object
-from .pdfio import PDFError, read_pdf_text, write_pdf
+from .library import (DEFAULT_DIR, ENV_DIR, find_resumes, init_folder,
+                      is_untouched_template, load_resume, resumes_dir)
+from .pdfio import PDFError, write_pdf
 from .prompts import LANGUAGES, SYSTEM_PROMPT, build_user_prompt
 
 
 def adapt(job: str, resume: str, lang: str, forced_title: str | None = None,
-          model: str = DEFAULT_MODEL, llm=call_claude) -> dict:
+          model: str = DEFAULT_MODEL, llm=call_claude, same_language: bool = False) -> dict:
     """Return the adapted-resume result dict for one language."""
-    raw = llm(SYSTEM_PROMPT, build_user_prompt(job, resume, lang, forced_title), model=model)
+    raw = llm(SYSTEM_PROMPT, build_user_prompt(job, resume, lang, forced_title, same_language),
+              model=model)
     result = parse_json_object(raw)
     for key in ("adapted_title", "resume"):
         if not isinstance(result.get(key), str) or not result[key].strip():
@@ -51,10 +54,16 @@ def build_parser() -> argparse.ArgumentParser:
         description="Adapt your resume's title and wording to a job posting, ATS-friendly, "
                     "in English and/or Brazilian Portuguese.",
     )
-    p.add_argument("--resume", "-r", required=True,
-                   help="Path to your base resume (.pdf, .md or .txt)")
-    p.add_argument("--job", "-j", required=True,
+    p.add_argument("--job", "-j",
                    help="Job posting: file path, URL, or '-' for stdin")
+    p.add_argument("--resumes-dir", "-d",
+                   help=f"Folder with resume_en.* and resume_pt-BR.* "
+                        f"(default: ./{DEFAULT_DIR}, or ${ENV_DIR})")
+    p.add_argument("--resume", "-r",
+                   help="Use this single resume (.pdf, .md, .txt) for every language "
+                        "instead of the folder; it gets translated as needed")
+    p.add_argument("--init", action="store_true",
+                   help="Create the resumes folder with template files and exit")
     p.add_argument("--lang", "-l", choices=["en", "pt-BR", "both"], default="both",
                    help="Output language (default: both)")
     p.add_argument("--title", "-t", help="Force a specific position title instead of letting the model choose")
@@ -66,14 +75,55 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: list[str] | None = None, llm=call_claude) -> int:
-    args = build_parser().parse_args(argv)
-    resume_path = Path(args.resume)
-    try:
-        if resume_path.suffix.lower() == ".pdf":
-            resume = read_pdf_text(resume_path)
+def _resolve_sources(args, langs: list[str]) -> tuple[dict, list[str]]:
+    """Map each language to (resume path, same_language). Returns (sources, warnings)."""
+    if args.resume:
+        return {lang: (Path(args.resume), False) for lang in langs}, []
+    folder = resumes_dir(args.resumes_dir)
+    found = find_resumes(folder)
+    if not found:
+        raise FileNotFoundError(
+            f"No resumes found in '{folder}'. Run `python -m resume_adapter --init` "
+            "to create it, then put resume_en.* and resume_pt-BR.* inside."
+        )
+    sources, warnings = {}, []
+    for lang in langs:
+        if lang in found:
+            sources[lang] = (found[lang], True)
         else:
-            resume = resume_path.read_text(encoding="utf-8")
+            other = next(iter(found))
+            warnings.append(
+                f"No {lang} resume in '{folder}'; translating from {found[other].name}. "
+                f"Add resume_{lang}.* for a better result."
+            )
+            sources[lang] = (found[other], False)
+    return sources, warnings
+
+
+def main(argv: list[str] | None = None, llm=call_claude) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.init:
+        folder = resumes_dir(args.resumes_dir)
+        created = init_folder(folder)
+        for path in created:
+            print(f"Created {path}")
+        print(f"Edit the files in '{folder}' with your real resumes "
+              "(or replace them with PDFs named resume_en.pdf / resume_pt-BR.pdf).")
+        return 0
+    if not args.job:
+        parser.error("--job/-j is required (unless you use --init)")
+
+    langs = list(LANGUAGES) if args.lang == "both" else [args.lang]
+    try:
+        sources, warnings = _resolve_sources(args, langs)
+        texts = {}
+        for path, _ in sources.values():
+            if path not in texts:
+                texts[path] = load_resume(path)
+                if is_untouched_template(texts[path]):
+                    raise ValueError(f"'{path}' is still the template. Replace it with your real resume.")
         job = load_job(args.job)
     except (OSError, ValueError, PDFError) as e:
         print(f"Error reading input: {e}", file=sys.stderr)
@@ -81,17 +131,21 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
     if not job.strip():
         print("Error: the job posting is empty.", file=sys.stderr)
         return 2
+    for w in warnings:
+        print(f"Warning: {w}", file=sys.stderr)
 
-    langs = list(LANGUAGES) if args.lang == "both" else [args.lang]
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    fmt = args.format
-    if fmt == "auto":
-        fmt = "pdf" if resume_path.suffix.lower() == ".pdf" else "md"
 
     for lang in langs:
+        resume_path, same_language = sources[lang]
+        fmt = args.format
+        if fmt == "auto":
+            fmt = "pdf" if resume_path.suffix.lower() == ".pdf" else "md"
+        print(f"[{lang}] base resume: {resume_path}")
         try:
-            result = adapt(job, resume, lang, args.title, args.model, llm=llm)
+            result = adapt(job, texts[resume_path], lang, args.title, args.model,
+                           llm=llm, same_language=same_language)
         except LLMError as e:
             print(f"Error ({lang}): {e}", file=sys.stderr)
             return 1

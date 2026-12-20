@@ -40,6 +40,7 @@ employer names, product names and technologies untranslated.
 USER_TEMPLATE = """TARGET LANGUAGE: {language_name}
 Use standard section headings in this language (for example: {headings}).
 {title_instruction}
+{base_note}
 
 JOB POSTING:
 <job_posting>
@@ -61,8 +62,21 @@ Return a JSON object with exactly these keys:
 """
 
 
-def build_user_prompt(job: str, resume: str, lang: str, forced_title: str | None) -> str:
+def build_user_prompt(job: str, resume: str, lang: str, forced_title: str | None,
+                      same_language: bool = False) -> str:
     info = LANGUAGES[lang]
+    if same_language:
+        base_note = (
+            "The base resume is ALREADY written in the target language by the "
+            "candidate. Keep their wording and voice, do not translate or "
+            "rewrite what the posting does not require; adapt only what helps "
+            "the match."
+        )
+    else:
+        base_note = (
+            "The base resume may be in a different language; translate "
+            "faithfully into the target language."
+        )
     if forced_title:
         title_instruction = (
             f'Use exactly this headline/position title: "{forced_title}" '
@@ -76,6 +90,7 @@ def build_user_prompt(job: str, resume: str, lang: str, forced_title: str | None
         language_name=info["name"],
         headings=info["headings"],
         title_instruction=title_instruction,
+        base_note=base_note,
         job=job.strip(),
         resume=resume.strip(),
     )

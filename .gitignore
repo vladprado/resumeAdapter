@@ -4,3 +4,7 @@ output/
 *.egg-info/
 .venv/
 .env
+
+# personal resumes (keep private)
+resumes/*
+!resumes/README.md
