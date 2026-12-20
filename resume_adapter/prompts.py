@@ -37,6 +37,32 @@ faithfully if the base resume is in another language. Keep proper nouns, \
 employer names, product names and technologies untranslated.
 6. Return ONLY a JSON object, with no prose and no code fences."""
 
+JSON_OUTPUT = """Return a JSON object with exactly these keys:
+- "adapted_title": string, the headline/position title used at the top of the resume
+- "resume": string, the full adapted resume in Markdown, in the target language
+- "matched_keywords": array of strings, posting keywords now present in the resume
+- "missing_keywords": array of strings, posting requirements the resume does not support
+- "changes": array of short strings summarizing what you changed and why
+"""
+
+MANUAL_OUTPUT = """Reply in exactly this format, with nothing before or after:
+
+1. The full adapted resume in Markdown, in the target language, inside ONE code \
+block that starts with ```markdown and ends with ```.
+2. Then, outside the code block, a short report with these lines: "Title:", \
+"Matched keywords:", "Missing keywords (not in the resume, not added):", "Changes:".
+"""
+
+MANUAL_SYSTEM = SYSTEM_PROMPT.replace(
+    "list it under \
+\"missing_keywords\" instead of adding it.",
+    "list it as a missing keyword \
+instead of adding it.",
+).replace(
+    "6. Return ONLY a JSON object, with no prose and no code fences.",
+    "6. Follow the output format given in the request exactly.",
+)
+
 USER_TEMPLATE = """TARGET LANGUAGE: {language_name}
 Use standard section headings in this language (for example: {headings}).
 {title_instruction}
@@ -53,17 +79,11 @@ headings can be flattened; rebuild a clean Markdown structure from it):
 {resume}
 </base_resume>
 
-Return a JSON object with exactly these keys:
-- "adapted_title": string, the headline/position title used at the top of the resume
-- "resume": string, the full adapted resume in Markdown, in the target language
-- "matched_keywords": array of strings, posting keywords now present in the resume
-- "missing_keywords": array of strings, posting requirements the resume does not support
-- "changes": array of short strings summarizing what you changed and why
-"""
+{output_instructions}"""
 
 
 def build_user_prompt(job: str, resume: str, lang: str, forced_title: str | None,
-                      same_language: bool = False) -> str:
+                      same_language: bool = False, manual: bool = False) -> str:
     info = LANGUAGES[lang]
     if same_language:
         base_note = (
@@ -91,6 +111,14 @@ def build_user_prompt(job: str, resume: str, lang: str, forced_title: str | None
         headings=info["headings"],
         title_instruction=title_instruction,
         base_note=base_note,
+        output_instructions=MANUAL_OUTPUT if manual else JSON_OUTPUT,
         job=job.strip(),
         resume=resume.strip(),
     )
+
+
+def build_manual_prompt(job: str, resume: str, lang: str, forced_title: str | None,
+                        same_language: bool = False) -> str:
+    """A single prompt to paste into any chat assistant (no API key needed)."""
+    user = build_user_prompt(job, resume, lang, forced_title, same_language, manual=True)
+    return MANUAL_SYSTEM + "\n\n---\n\n" + user

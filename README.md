@@ -6,12 +6,16 @@ It never invents experience. Skills the posting asks for that your resume does n
 
 ## Setup
 
-Requires Python 3.10+ and an Anthropic API key.
+Requires Python 3.10+.
 
 ```bash
 pip install -r requirements.txt     # pypdf (read PDFs) + reportlab (write PDFs)
-export ANTHROPIC_API_KEY="your-key"
 ```
+
+There are two ways to run the AI step:
+
+- **Free mode (no API key, no cost):** the tool writes a prompt, you paste it into any chat assistant (the free Claude.ai works), and the tool turns the reply into a PDF. See "Free mode" below.
+- **Automatic mode (paid):** the tool calls the Anthropic API itself. This needs an API key and credit in the Claude Console, billed separately from any claude.ai subscription (usually cents per resume). `export ANTHROPIC_API_KEY="your-key"`
 
 The two PDF libraries are only needed when you read or write PDFs; Markdown/text input and output work with the standard library alone.
 
@@ -43,6 +47,26 @@ The `resumes/` folder is git-ignored (except its README), so your personal data 
 
 You can still pass a single file with `-r my_resume.pdf` to use it for every language (translated as needed).
 
+## Free mode (no API key)
+
+1. Generate the prompts (one per language, using your `resumes/` folder):
+
+   ```bash
+   python -m resume_adapter -j job_posting.pdf --prompt-only
+   ```
+
+   This writes `output/prompt_en.txt` and `output/prompt_pt-BR.txt`.
+
+2. Open a prompt file, copy **all** of it, and paste it into a chat assistant (free Claude.ai, or any other). Do this in a **new chat for each language**.
+3. Copy the assistant's reply into a text file, e.g. `reply_en.txt`. It can be the whole reply; the tool picks out the resume from the code block.
+4. Make the PDF:
+
+   ```bash
+   python -m resume_adapter --render reply_en.txt
+   ```
+
+The prompt tells the assistant never to invent experience, and the reply also lists which keywords your resume is missing. Always read the result before sending it.
+
 ## Usage
 
 ```bash
@@ -59,6 +83,8 @@ Options:
 |------|---------|
 | `-d, --resumes-dir` | Folder with `resume_en.*` and `resume_pt-BR.*` (default `./resumes`) |
 | `-r, --resume` | One resume for all languages instead of the folder |
+| `--prompt-only` | Free mode, step 1: write prompts to paste into a chat assistant (no API key) |
+| `--render FILE` | Free mode, step 2: turn the assistant's reply into a PDF |
 | `--init` | Create the resumes folder with templates and exit |
 | `-j, --job` | Job posting: file path (`.pdf`, `.txt`, `.md`), URL, or `-` for stdin |
 | `-l, --lang` | `en`, `pt-BR` or `both` (default `both`) |

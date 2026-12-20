@@ -13,7 +13,7 @@ from .llm import DEFAULT_MODEL, LLMError, call_claude, parse_json_object
 from .library import (DEFAULT_DIR, ENV_DIR, find_resumes, init_folder,
                       is_untouched_template, load_resume, resumes_dir)
 from .pdfio import PDFError, write_pdf
-from .prompts import LANGUAGES, SYSTEM_PROMPT, build_user_prompt
+from .prompts import LANGUAGES, SYSTEM_PROMPT, build_manual_prompt, build_user_prompt
 
 
 def adapt(job: str, resume: str, lang: str, forced_title: str | None = None,
@@ -29,6 +29,13 @@ def adapt(job: str, resume: str, lang: str, forced_title: str | None = None,
         if not isinstance(result.get(key), list):
             result[key] = []
     return result
+
+
+def extract_markdown(text: str) -> str:
+    """Return the first fenced code block if the text has one (e.g. a pasted chat
+    reply), otherwise the whole text."""
+    m = re.search(r"```(?:markdown|md)?[ \t]*\n(.*?)\n```", text, re.S | re.I)
+    return (m.group(1) if m else text).strip() + "\n"
 
 
 def slugify(text: str) -> str:
@@ -62,6 +69,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--resume", "-r",
                    help="Use this single resume (.pdf, .md, .txt) for every language "
                         "instead of the folder; it gets translated as needed")
+    p.add_argument("--prompt-only", action="store_true",
+                   help="FREE MODE, step 1: no API key needed. Writes one prompt file per "
+                        "language to paste into any chat assistant (e.g. free Claude.ai)")
+    p.add_argument("--render", metavar="FILE",
+                   help="FREE MODE, step 2: turn the assistant's reply (saved as a text/"
+                        "Markdown file) into a clean ATS-friendly PDF")
     p.add_argument("--init", action="store_true",
                    help="Create the resumes folder with template files and exit")
     p.add_argument("--lang", "-l", choices=["en", "pt-BR", "both"], default="both",
@@ -112,8 +125,21 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
         print(f"Edit the files in '{folder}' with your real resumes "
               "(or replace them with PDFs named resume_en.pdf / resume_pt-BR.pdf).")
         return 0
+    if args.render:
+        src = Path(args.render)
+        try:
+            md = extract_markdown(src.read_text(encoding="utf-8"))
+            out_dir = Path(args.out)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            pdf = out_dir / f"{src.stem}.pdf"
+            write_pdf(md, pdf, title=src.stem)
+        except (OSError, PDFError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
+        print(f"Wrote {pdf}")
+        return 0
     if not args.job:
-        parser.error("--job/-j is required (unless you use --init)")
+        parser.error("--job/-j is required (unless you use --init or --render)")
 
     langs = list(LANGUAGES) if args.lang == "both" else [args.lang]
     try:
@@ -136,6 +162,18 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.prompt_only:
+        for lang in langs:
+            resume_path, same_language = sources[lang]
+            path = out_dir / f"prompt_{lang}.txt"
+            path.write_text(build_manual_prompt(job, texts[resume_path], lang, args.title,
+                                                same_language), encoding="utf-8")
+            print(f"Wrote {path}")
+        print("\nNext: open each prompt file, paste its whole content into a chat assistant "
+              "(free Claude.ai works), save the reply as a text file, then run:\n"
+              "  python -m resume_adapter --render reply.txt")
+        return 0
 
     for lang in langs:
         resume_path, same_language = sources[lang]
