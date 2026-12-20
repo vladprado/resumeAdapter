@@ -127,6 +127,25 @@ Install as a command (optional): `pip install -e .` then run `resume-adapter ...
 
 Use your own resume as the base file: a text-based PDF, Markdown or plain text. PDFs are read as text and the structure is rebuilt by the model, so scanned/image-only PDFs will not work (ATS systems cannot read those either). The output PDF is a clean single-column, text-based layout (Helvetica, no tables or images), so it reproduces your content and ordering, not the visual design of your original PDF. The tool keeps your structure and only adjusts the headline title, section headings (translated to the target language), and the wording of bullets so they use the posting's terminology where it is truthful. Keep your resume free of tables, columns and images for best ATS results.
 
+## Troubleshooting
+
+**`CERTIFICATE_VERIFY_FAILED` / "self-signed certificate in certificate chain"** when `-j` is a URL (macOS)
+
+The tool never turns certificate checking off. Pick the cause that matches:
+
+1. *Python has no root certificates* (python.org installs): double-click `Install Certificates.command` in `/Applications/Python 3.x/`, or run `pip install --upgrade certifi` (already in `requirements.txt`).
+2. *A VPN, antivirus or company proxy re-signs HTTPS traffic* (this is what "self-signed certificate in certificate chain" usually means). Export the certificates your Mac already trusts and point Python at them:
+
+   ```bash
+   security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain /Library/Keychains/System.keychain > ~/ca-bundle.pem
+   export SSL_CERT_FILE=~/ca-bundle.pem
+   ```
+
+   Or set `SSL_CERT_FILE` to the `.pem` root certificate your IT department gives you. Add `export SSL_CERT_FILE=...` to `~/.zshrc` to keep it.
+3. *Quick workaround:* open the posting in your browser, save it as PDF (or copy it into a `.txt`), and pass the file: `-j posting.pdf`.
+
+This also applies to the API and LanguageTool calls.
+
 ## Tests
 
 ```bash

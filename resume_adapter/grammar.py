@@ -18,6 +18,8 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
+from . import net
+
 LT_URL = "https://api.languagetool.org/v2/check"
 LT_LANG = {"en": "en-US", "pt-BR": "pt-BR"}
 LT_CHUNK = 15000  # public API allows 20k chars per request
@@ -101,7 +103,7 @@ def _default_post(url: str, data: dict, timeout: int = 30) -> dict:
         "Accept": "application/json",
     })
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with net.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         raise GrammarError(
@@ -109,6 +111,8 @@ def _default_post(url: str, data: dict, timeout: int = 30) -> dict:
             "wait a minute and try again."
         ) from e
     except urllib.error.URLError as e:
+        if net.is_cert_error(e):
+            raise GrammarError(net.friendly_ssl_message(req)) from e
         raise GrammarError(f"Could not reach LanguageTool: {e.reason}") from e
 
 

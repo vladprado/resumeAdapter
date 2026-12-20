@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Tailor your resume's title and wording to a job posting for ATS, in English and Brazilian Portuguese"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["pypdf>=4.0", "reportlab>=4.0"]
+dependencies = ["pypdf>=4.0", "reportlab>=4.0", "certifi"]
 
 [project.scripts]
 resume-adapter = "resume_adapter.cli:main"

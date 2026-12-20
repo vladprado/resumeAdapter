@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import re
 import sys
+import urllib.error
 import urllib.request
 from html.parser import HTMLParser
+
+from . import net
 
 
 class _TextExtractor(HTMLParser):
@@ -44,9 +47,14 @@ def load_job(source: str) -> str:
         return sys.stdin.read()
     if re.match(r"^https?://", source):
         req = urllib.request.Request(source, headers={"User-Agent": "resumeAdapter/0.1"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            charset = resp.headers.get_content_charset() or "utf-8"
-            return html_to_text(resp.read().decode(charset, "replace"))
+        try:
+            with net.urlopen(req, timeout=30) as resp:
+                charset = resp.headers.get_content_charset() or "utf-8"
+                return html_to_text(resp.read().decode(charset, "replace"))
+        except urllib.error.URLError as e:
+            if net.is_cert_error(e):
+                raise ValueError(net.friendly_ssl_message(req)) from e
+            raise ValueError(f"Could not download the job posting: {e.reason}") from e
     if source.lower().endswith(".pdf"):
         from .pdfio import read_pdf_text
         return read_pdf_text(source)

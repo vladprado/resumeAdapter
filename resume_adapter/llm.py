@@ -7,6 +7,8 @@ import os
 import urllib.error
 import urllib.request
 
+from . import net
+
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -38,12 +40,14 @@ def call_claude(system: str, user: str, model: str = DEFAULT_MODEL,
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with net.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")
         raise LLMError(f"API error {e.code}: {detail}") from e
     except urllib.error.URLError as e:
+        if net.is_cert_error(e):
+            raise LLMError(net.friendly_ssl_message(req)) from e
         raise LLMError(f"Network error: {e.reason}") from e
     parts = [b.get("text", "") for b in data.get("content", []) if b.get("type") == "text"]
     if not parts:
