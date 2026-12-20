@@ -41,7 +41,7 @@ The two PDF libraries are only needed when you read or write PDFs; Markdown/text
    python -m resume_adapter -j https://example.com/job -l en     # English only
    ```
 
-Each language is adapted from its own resume, so nothing is translated and your wording stays yours. If only one language exists in the folder, the other is translated from it (with a warning). The output format follows each resume (PDF in, PDF out) unless you pass `-f`.
+**The resume follows the job posting's language.** A Portuguese posting gives one pt-BR resume, an English posting gives one English resume; the language is detected offline from the posting text. If the posting is too short or mixed to tell, both versions are generated. Use `-l en`, `-l pt-BR` or `-l both` to override. The resume is adapted from your resume in that same language, so nothing is translated and your wording stays yours. If only one language exists in the folder, the other is translated from it (with a warning). The output format follows each resume (PDF in, PDF out) unless you pass `-f`.
 
 The `resumes/` folder is git-ignored (except its README), so your personal data is not pushed to GitHub by accident. To keep the folder elsewhere, use `-d /path/to/folder` or set `RESUME_ADAPTER_DIR`.
 
@@ -55,9 +55,9 @@ You can still pass a single file with `-r my_resume.pdf` to use it for every lan
    python -m resume_adapter -j job_posting.pdf --prompt-only
    ```
 
-   This writes `output/prompt_en.txt` and `output/prompt_pt-BR.txt`.
+   This writes one prompt in the posting's language, e.g. `output/prompt_pt-BR.txt` (or both prompts if the language can't be detected or you pass `-l both`).
 
-2. Open a prompt file, copy **all** of it, and paste it into a chat assistant (free Claude.ai, or any other). Do this in a **new chat for each language**.
+2. Open a prompt file, copy **all** of it, and paste it into a chat assistant (free Claude.ai, or any other). If you have two prompt files, use a **new chat for each**.
 3. Copy the assistant's reply into a text file, e.g. `reply_en.txt`. It can be the whole reply; the tool picks out the resume from the code block.
 4. Make the PDF:
 
@@ -93,7 +93,7 @@ The checkers only report; they never rewrite your text. Review each suggestion y
 ## Usage
 
 ```bash
-# PDF job posting, both languages, resumes from ./resumes
+# PDF job posting; the resume comes out in the posting's language
 python -m resume_adapter -j job_posting.pdf
 
 # Single resume file, both .md and .pdf output, English only
@@ -113,7 +113,7 @@ Options:
 | `--online-grammar` | Same, plus LanguageTool (sends text to languagetool.org) |
 | `--init` | Create the resumes folder with templates and exit |
 | `-j, --job` | Job posting: file path (`.pdf`, `.txt`, `.md`), URL, or `-` for stdin |
-| `-l, --lang` | `en`, `pt-BR` or `both` (default `both`) |
+| `-l, --lang` | `auto` (default: the job posting's language), `en`, `pt-BR` or `both` |
 | `-f, --format` | `auto` (same as the input, default), `pdf`, `md` or `both` |
 | `-t, --title` | Force a specific position title |
 | `-o, --out` | Output folder (default `output/`) |

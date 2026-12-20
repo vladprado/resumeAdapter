@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .detect import detect_language
 from .grammar import GrammarError, check_text, format_issues
 from .jobs import load_job
 from .llm import DEFAULT_MODEL, LLMError, call_claude, parse_json_object
@@ -30,6 +31,20 @@ def adapt(job: str, resume: str, lang: str, forced_title: str | None = None,
         if not isinstance(result.get(key), list):
             result[key] = []
     return result
+
+
+def choose_languages(requested: str, job: str) -> tuple[list[str], str]:
+    """Pick output languages. 'auto' follows the job posting's language."""
+    if requested == "both":
+        return list(LANGUAGES), "Languages: en and pt-BR (requested)."
+    if requested in LANGUAGES:
+        return [requested], f"Language: {requested} (requested)."
+    detected = detect_language(job)
+    if detected:
+        return [detected], (f"Job posting language: {detected} (detected). "
+                            f"Generating {detected} only. Use -l both for two versions.")
+    return list(LANGUAGES), ("Could not tell the job posting's language (too short or mixed). "
+                             "Generating both en and pt-BR; use -l en or -l pt-BR to choose.")
 
 
 def grammar_report(text: str, lang: str, online: bool) -> str:
@@ -98,8 +113,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "LanguageTool API. Sends the resume text to languagetool.org")
     p.add_argument("--init", action="store_true",
                    help="Create the resumes folder with template files and exit")
-    p.add_argument("--lang", "-l", choices=["en", "pt-BR", "both"], default="both",
-                   help="Output language (default: both)")
+    p.add_argument("--lang", "-l", choices=["auto", "en", "pt-BR", "both"], default="auto",
+                   help="Output language. auto (default) = the job posting's language, "
+                        "one resume only; en / pt-BR force one; both makes two")
     p.add_argument("--title", "-t", help="Force a specific position title instead of letting the model choose")
     p.add_argument("--format", "-f", choices=["auto", "pdf", "md", "both"], default="auto",
                    help="Output format. auto = same as the resume input (default)")
@@ -148,7 +164,7 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
         return 0
     if args.check:
         src = Path(args.check)
-        lang = args.lang if args.lang != "both" else _lang_of(src.stem)
+        lang = args.lang if args.lang in ("en", "pt-BR") else _lang_of(src.stem)
         if lang not in ("en", "pt-BR"):
             print("Error: say which language to check with -l en or -l pt-BR.", file=sys.stderr)
             return 2
@@ -171,7 +187,7 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
             print(f"Error: {e}", file=sys.stderr)
             return 2
         print(f"Wrote {pdf}")
-        if (args.grammar or args.online_grammar) and args.lang != "both":
+        if (args.grammar or args.online_grammar) and args.lang in ("en", "pt-BR"):
             print(grammar_report(md, args.lang, args.online_grammar))
         elif args.grammar or args.online_grammar:
             print("Grammar check skipped: add -l en or -l pt-BR to check a rendered reply.",
@@ -180,7 +196,17 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
     if not args.job:
         parser.error("--job/-j is required (unless you use --init or --render)")
 
-    langs = list(LANGUAGES) if args.lang == "both" else [args.lang]
+    try:
+        job = load_job(args.job)
+    except (OSError, ValueError, PDFError) as e:
+        print(f"Error reading input: {e}", file=sys.stderr)
+        return 2
+    if not job.strip():
+        print("Error: the job posting is empty.", file=sys.stderr)
+        return 2
+
+    langs, lang_note = choose_languages(args.lang, job)
+    print(lang_note)
     try:
         sources, warnings = _resolve_sources(args, langs)
         texts = {}
@@ -189,12 +215,8 @@ def main(argv: list[str] | None = None, llm=call_claude) -> int:
                 texts[path] = load_resume(path)
                 if is_untouched_template(texts[path]):
                     raise ValueError(f"'{path}' is still the template. Replace it with your real resume.")
-        job = load_job(args.job)
     except (OSError, ValueError, PDFError) as e:
         print(f"Error reading input: {e}", file=sys.stderr)
-        return 2
-    if not job.strip():
-        print("Error: the job posting is empty.", file=sys.stderr)
         return 2
     for w in warnings:
         print(f"Warning: {w}", file=sys.stderr)
